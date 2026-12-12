@@ -1,0 +1,17 @@
+{
+  "name": "botdiscord-fn",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Envoie puis supprime un message dans certains salons pour les faire apparaître comme non lus, sans ping.",
+  "main": "index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "discord.js": "^14.16.3",
+    "dotenv": "^16.4.5"
+  }
+}

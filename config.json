@@ -1,0 +1,23 @@
+{
+  "intervalMinutes": 60,
+  "deleteDelayMs": 1000,
+  "delayBetweenChannelsMs": 1500,
+  "messageContent": "​",
+  "runOnStart": true,
+  "forumPostTitle": "📢",
+  "bumpReminder": {
+    "enabled": true,
+    "channelId": "1563172529365848104",
+    "intervalMinutes": 120,
+    "message": "⏰ C'est l'heure de faire **/bump** ! Merci à celui ou celle qui s'en charge 🙏",
+    "roleId": ""
+  },
+  "channelIds": [
+    "1561500271111180368",
+    "1568413317645729853",
+    "1569809311071338646",
+    "1561063695575027853",
+    "1569816918892744840",
+    "1561067353612230756"
+  ]
+}

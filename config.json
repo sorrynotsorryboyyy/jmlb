@@ -8,8 +8,10 @@
   "bumpReminder": {
     "enabled": true,
     "channelId": "1563172529365848104",
-    "intervalMinutes": 120,
-    "message": "⏰ C'est l'heure de faire **/bump** ! Merci à celui ou celle qui s'en charge 🙏",
+    "cooldownMinutes": 120,
+    "repeatMinutes": 60,
+    "thankMessage": true,
+    "message": "⏰ Le **/bump** est de nouveau disponible ! Qui s'en charge ? 🙏",
     "roleId": ""
   },
   "channelIds": [

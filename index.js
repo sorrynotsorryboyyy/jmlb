@@ -20,6 +20,16 @@ if (!fs.existsSync(CONFIG_PATH)) {
   console.log(`Configuration initialisée dans ${CONFIG_PATH}`);
 }
 const config = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+// Ajoute les nouveaux réglages de config.json (après une mise à jour) sans écraser ceux déjà enregistrés
+if (CONFIG_PATH !== DEFAULT_CONFIG) {
+  const defaults = JSON.parse(fs.readFileSync(DEFAULT_CONFIG, 'utf8'));
+  for (const [key, value] of Object.entries(defaults)) {
+    if (!(key in config)) config[key] = value;
+    else if (value && typeof value === 'object' && !Array.isArray(value)) {
+      for (const [k, v] of Object.entries(value)) if (!(k in config[key])) config[key][k] = v;
+    }
+  }
+}
 const isSnowflake = (v) => /^\d{17,20}$/.test(v);
 config.channelIds = (config.channelIds || []).filter(isSnowflake); // retire les exemples
 
@@ -38,10 +48,10 @@ const isSet = (v) => v && !v.startsWith('colle_');
 
 if (isSet(CLIENT_ID)) {
   console.log('Lien d\'invitation du bot :');
-  console.log(`  https://discord.com/oauth2/authorize?client_id=${CLIENT_ID}&scope=bot%20applications.commands&permissions=17179880448${isSet(GUILD_ID) ? `&guild_id=${GUILD_ID}&disable_guild_select=true` : ''}`);
+  console.log(`  https://discord.com/oauth2/authorize?client_id=${CLIENT_ID}&scope=bot%20applications.commands&permissions=17179945984${isSet(GUILD_ID) ? `&guild_id=${GUILD_ID}&disable_guild_select=true` : ''}`);
 }
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages] });
 
 // ───────────── Commande /salons ─────────────
 
@@ -66,7 +76,10 @@ const salonsCommand = new SlashCommandBuilder()
     .setDescription('Voir les salons configurés'))
   .addSubcommand((sub) => sub
     .setName('tester')
-    .setDescription('Lancer un passage maintenant sur tous les salons'));
+    .setDescription('Lancer un passage maintenant sur tous les salons'))
+  .addSubcommand((sub) => sub
+    .setName('bump')
+    .setDescription('Voir le dernier bump et le prochain rappel'));
 
 async function handleSalons(interaction) {
   const ephemeral = { flags: MessageFlags.Ephemeral };
@@ -111,6 +124,20 @@ async function handleSalons(interaction) {
     await interaction.deferReply(ephemeral);
     const results = await pulseAll();
     return interaction.editReply(results.join('\n') || 'Terminé.');
+  }
+
+  if (sub === 'bump') {
+    const bump = bumpCfg();
+    if (!bump.enabled) return interaction.reply({ content: 'Le rappel de bump est désactivé.', ...ephemeral });
+    const last = bump.lastBumpAt
+      ? `${ts(bump.lastBumpAt)} (${ts(bump.lastBumpAt, 'f')})${bump.lastBumpBy ? ` par <@${bump.lastBumpBy}>` : ''}`
+      : 'inconnu';
+    const next = nextReminderAt ? `${ts(nextReminderAt)} (${ts(nextReminderAt, 't')})` : 'aucun';
+    return interaction.reply({
+      content: `**Salon de bump :** <#${bump.channelId}>\n**Dernier bump :** ${last}\n**Prochain rappel :** ${next}`,
+      allowedMentions: { parse: [] },
+      ...ephemeral,
+    });
   }
 }
 
@@ -165,26 +192,128 @@ async function pulseChannel(channelId) {
   await msg.delete();
 }
 
-// ───────────── Rappel de bump ─────────────
+// ───────────── Rappel de bump intelligent ─────────────
+// Le bot repère les réponses publiques de Disboard à /bump et programme le rappel
+// pile à la fin du délai (2 h par défaut) après le dernier bump réussi.
 
-let lastBumpReminder = null;
+const DISBOARD_ID = '302050872383242240';
+const bumpCfg = () => config.bumpReminder || {};
+const cooldownMs = () => (bumpCfg().cooldownMinutes ?? 120) * 60 * 1000;
+const ts = (ms, style = 'R') => `<t:${Math.floor(ms / 1000)}:${style}>`;
 
-async function sendBumpReminder() {
-  const bump = config.bumpReminder;
-  if (!bump?.enabled || !isSnowflake(bump.channelId)) return;
+let reminderTimer = null;
+let nextReminderAt = null;
+const seenBumpMessages = new Set();
+
+function isBumpMessage(msg) {
+  const bump = bumpCfg();
+  if (msg.author?.id !== DISBOARD_ID || msg.channelId !== bump.channelId) return false;
+  if (!msg.interaction && !msg.interactionMetadata) return false;          // pas une réponse à une commande
+  if (msg.interaction && msg.interaction.commandName !== 'bump') return false;
+  const text = msg.embeds?.map((e) => `${e.title ?? ''} ${e.description ?? ''}`).join(' ').trim();
+  if (text && !/bump (done|effectu)/i.test(text)) return false;          // si l'embed est lisible, on vérifie
+  return true;
+}
+
+const bumpUserId = (msg) => msg.interactionMetadata?.user?.id ?? msg.interaction?.user?.id ?? null;
+
+async function getBumpChannel() {
+  const channel = await client.channels.fetch(bumpCfg().channelId);
+  if (isSet(GUILD_ID) && channel.guildId !== GUILD_ID) throw new Error('salon hors du serveur GUILD_ID');
+  return channel;
+}
+
+async function deleteOldBotMessage(key) {
+  const id = bumpCfg()[key];
+  if (!id) return;
   try {
-    const channel = await client.channels.fetch(bump.channelId);
-    if (isSet(GUILD_ID) && channel.guildId !== GUILD_ID) throw new Error("salon hors du serveur GUILD_ID");
-    if (lastBumpReminder) await lastBumpReminder.delete().catch(() => {}); // évite d'empiler les rappels
+    const channel = await getBumpChannel();
+    await channel.messages.delete(id);
+  } catch { /* déjà supprimé */ }
+  delete config.bumpReminder[key];
+}
+
+function planReminder(at) {
+  clearTimeout(reminderTimer);
+  nextReminderAt = at;
+  reminderTimer = setTimeout(fireReminder, Math.max(0, at - Date.now()));
+  console.log(`[${now()}] Prochain rappel de bump : ${new Date(at).toLocaleString('fr-FR')}`);
+}
+
+async function fireReminder() {
+  const bump = bumpCfg();
+  try {
+    const channel = await getBumpChannel();
+    await deleteOldBotMessage('lastReminderId');                           // évite d'empiler les rappels
+    await deleteOldBotMessage('lastThankId');
     const role = isSnowflake(bump.roleId) ? `<@&${bump.roleId}> ` : '';
-    lastBumpReminder = await channel.send({
+    const msg = await channel.send({
       content: role + bump.message,
       allowedMentions: { roles: role ? [bump.roleId] : [] },
     });
-    console.log(`[${now()}] Rappel de bump envoyé dans ${bump.channelId}`);
+    config.bumpReminder.lastReminderId = msg.id;
+    saveConfig();
+    console.log(`[${now()}] Rappel de bump envoyé`);
   } catch (err) {
     console.error(`  ✘ Rappel de bump : ${err.message}`);
   }
+  const repeat = bump.repeatMinutes ?? 60;                                  // personne n'a bump → on relance
+  if (repeat > 0) planReminder(Date.now() + repeat * 60 * 1000);
+  else { clearTimeout(reminderTimer); nextReminderAt = null; }
+}
+
+async function onBump(msg) {
+  if (seenBumpMessages.has(msg.id)) return;
+  seenBumpMessages.add(msg.id);
+  const bump = config.bumpReminder;
+  bump.lastBumpAt = msg.createdTimestamp;
+  bump.lastBumpBy = bumpUserId(msg);
+  console.log(`[${now()}] Bump détecté${bump.lastBumpBy ? ` (par ${bump.lastBumpBy})` : ''}`);
+
+  await deleteOldBotMessage('lastReminderId');                             // le rappel n'a plus lieu d'être
+  await deleteOldBotMessage('lastThankId');
+  if (bump.thankMessage !== false) {
+    try {
+      const who = bump.lastBumpBy ? ` <@${bump.lastBumpBy}>` : '';
+      const thank = await msg.channel.send({
+        content: `✅ Merci${who} pour le bump ! Prochain bump possible ${ts(bump.lastBumpAt + cooldownMs())}.`,
+        allowedMentions: { parse: [] },                                     // pas de ping
+        flags: MessageFlags.SuppressNotifications,
+      });
+      bump.lastThankId = thank.id;
+    } catch (err) {
+      console.error(`  ✘ Message de remerciement : ${err.message}`);
+    }
+  }
+  saveConfig();
+  planReminder(bump.lastBumpAt + cooldownMs());
+}
+
+client.on('messageCreate', (msg) => { if (bumpCfg().enabled && isBumpMessage(msg)) onBump(msg); });
+client.on('messageUpdate', (_old, msg) => { if (bumpCfg().enabled && isBumpMessage(msg)) onBump(msg); });
+
+async function startBumpReminder() {
+  const bump = bumpCfg();
+  if (!bump.enabled || !isSnowflake(bump.channelId)) return;
+  // Retrouve le dernier bump dans l'historique (utile au 1er lancement ou après une coupure)
+  try {
+    const channel = await getBumpChannel();
+    const messages = await channel.messages.fetch({ limit: 50 });
+    const last = messages.filter(isBumpMessage).first();
+    if (last && last.createdTimestamp > (bump.lastBumpAt ?? 0)) {
+      config.bumpReminder.lastBumpAt = last.createdTimestamp;
+      config.bumpReminder.lastBumpBy = bumpUserId(last);
+      saveConfig();
+    }
+    for (const m of messages.filter(isBumpMessage).values()) seenBumpMessages.add(m.id);
+  } catch (err) {
+    console.error(`  ✘ Lecture de l'historique du salon de bump : ${err.message}`);
+  }
+  const lastAt = config.bumpReminder.lastBumpAt;
+  console.log(lastAt
+    ? `Dernier bump : ${new Date(lastAt).toLocaleString('fr-FR')}`
+    : 'Aucun bump trouvé dans l\'historique.');
+  planReminder(lastAt ? lastAt + cooldownMs() : Date.now());
 }
 
 async function pulseAll() {
@@ -234,11 +363,7 @@ client.once('clientReady', async () => {
   if (config.runOnStart && config.channelIds.length) pulseAll();
   setInterval(() => { if (config.channelIds.length) pulseAll(); }, config.intervalMinutes * 60 * 1000);
 
-  if (config.bumpReminder?.enabled) {
-    console.log(`Rappel de bump toutes les ${config.bumpReminder.intervalMinutes} minute(s).`);
-    sendBumpReminder();
-    setInterval(sendBumpReminder, config.bumpReminder.intervalMinutes * 60 * 1000);
-  }
+  startBumpReminder();
 });
 
 client.login(process.env.DISCORD_TOKEN);

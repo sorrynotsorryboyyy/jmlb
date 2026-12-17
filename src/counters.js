@@ -44,6 +44,12 @@ async function removeCounters(guild, ctx) {
 /** Renomme les salons dont la valeur a changé (Discord limite à 2 renommages / 10 min par salon). */
 async function updateCounters(guild, ctx) {
   const cfg = ctx.config.statsCounters;
+  // Ancien nom anglais enregistré sur le volume Railway → traduit
+  if (cfg.categoryName === '📊 SERVER STATS 📊') { cfg.categoryName = '📊 STATISTIQUES 📊'; ctx.saveConfig(); }
+  const category = cfg.categoryId && guild.channels.cache.get(cfg.categoryId);
+  if (category && category.name !== cfg.categoryName) {
+    await category.setName(cfg.categoryName).catch((err) => console.error(`  ✘ Catégorie stats : ${err.message}`));
+  }
   for (const [key, id] of Object.entries(cfg.channels || {})) {
     const ch = guild.channels.cache.get(id);
     if (!ch || !COUNTERS[key]) continue;

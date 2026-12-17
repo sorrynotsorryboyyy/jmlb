@@ -174,7 +174,7 @@ const handlers = {
     if (count) activeRole.count = count;
     ctx.saveConfig();
     const lines = [
-      `**Classement hebdo** (lundi ${weekly.hour ?? 9} h) : ${weekly.channelId ? `<#${weekly.channelId}>` : 'désactivé'}`,
+      `**Classement hebdo** (lundi ${weekly.hour ?? 0} h) : ${weekly.channelId ? `<#${weekly.channelId}>` : 'désactivé'}`,
       `**Rôle « Membre actif »** : ${activeRole.roleId ? `<@&${activeRole.roleId}> pour les ${activeRole.count} plus actifs` : 'désactivé'}`,
       ...warns,
     ];

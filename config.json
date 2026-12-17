@@ -27,7 +27,8 @@
   "weekly": {
     "enabled": true,
     "channelId": "",
-    "hour": 9,
+    "hour": 0,
+    "midnight": true,
     "lastRun": ""
   },
   "activeRole": {

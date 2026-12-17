@@ -1,8 +1,9 @@
 // Classement hebdomadaire automatique + rôle « Membre actif ».
-const { EmbedBuilder, AttachmentBuilder } = require('discord.js');
+const { EmbedBuilder } = require('discord.js');
 const db = require('./db');
-const { activityChart } = require('./chart');
-const { fmtDuration, rankLines } = require('./format');
+const { frDate } = require('./format');
+
+const MEDALS = ['🥇', '🥈', '🥉'];
 
 /** Auto (lundi) : les 7 jours avant aujourd'hui. Manuel (/stats hebdo) : les 7 derniers jours, aujourd'hui compris. */
 const lastWeek = (manual) => (manual
@@ -27,19 +28,18 @@ async function updateActiveRole(guild, ctx, manual) {
   return { role, winners: [...winners], added, removed };
 }
 
+/** Post public : uniquement le Top 10 au score. Le détail reste pour les admins (/stats). */
 function weeklyEmbed(manual) {
   const { since, until } = lastWeek(manual);
-  const t = db.totals(since, until);
+  const top10 = db.topScore(since, until, 10)
+    .map((r, i) => `${MEDALS[i] ?? `\`${i + 1}.\``} <@${r.user_id}> — **${r.n} pts**`)
+    .join('\n') || '*Aucune activité cette semaine.*';
+  const last = manual ? db.dayMinus(0) : db.dayMinus(1);
   return new EmbedBuilder()
     .setColor(0x5865f2)
-    .setTitle('🏆 Classement de la semaine')
-    .setDescription(`**${t.messages.toLocaleString('fr-FR')}** messages · **${fmtDuration(t.voice)}** de vocal · **${t.activeUsers}** membres actifs`)
-    .addFields(
-      { name: '💬 Messages', value: rankLines(db.top('messages', since, until), (n) => `${n} msg`), inline: true },
-      { name: '🔊 Vocal', value: rankLines(db.top('vocal', since, until), fmtDuration), inline: true },
-    )
-    .setImage('attachment://activite.png')
-    .setFooter({ text: 'Bravo à tous ! Nouveau classement lundi prochain.' });
+    .setTitle('🏆 Top 10 des membres de la semaine')
+    .setDescription(`Du ${frDate(since)} au ${frDate(last)}\n\n${top10}`)
+    .setFooter({ text: '1 pt par message + 1 pt par 5 min de vocal · Nouveau classement lundi prochain' });
 }
 
 async function runWeekly(guild, ctx, manual = false) {
@@ -47,9 +47,8 @@ async function runWeekly(guild, ctx, manual = false) {
   const channelId = ctx.config.weekly.channelId;
   if (channelId) {
     const channel = await guild.channels.fetch(channelId);
-    const chart = new AttachmentBuilder(activityChart(db.dailySeries(7), 'Activité de la semaine'), { name: 'activite.png' });
-    await channel.send({ embeds: [weeklyEmbed(manual)], files: [chart], allowedMentions: { parse: [] } });
-    results.push(`✔ Classement posté dans <#${channelId}>`);
+    await channel.send({ embeds: [weeklyEmbed(manual)], allowedMentions: { parse: [] } });
+    results.push(`✔ Top 10 posté dans <#${channelId}>`);
   }
   const role = await updateActiveRole(guild, ctx, manual);
   if (role) results.push(`✔ ${role.role} : ${role.added} ajouté(s), ${role.removed} retiré(s), ${role.winners.length} membre(s) actif(s)`);
@@ -58,10 +57,12 @@ async function runWeekly(guild, ctx, manual = false) {
 
 function setupWeekly(client, ctx, getGuild) {
   client.once('clientReady', () => {
+    // Passage de 9 h à minuit (dimanche → lundi) pour les configs déjà enregistrées
+    if (!ctx.config.weekly.midnight) { ctx.config.weekly.hour = 0; ctx.config.weekly.midnight = true; ctx.saveConfig(); }
     setInterval(async () => {
       const w = ctx.config.weekly;
       const p = db.paris();
-      if (!w.enabled || p.weekday !== 0 || p.hour < (w.hour ?? 9) || w.lastRun === p.day) return;
+      if (!w.enabled || p.weekday !== 0 || p.hour < (w.hour ?? 0) || w.lastRun === p.day) return;
       w.lastRun = p.day; // avant l'envoi : jamais deux fois le même lundi
       ctx.saveConfig();
       const guild = getGuild();

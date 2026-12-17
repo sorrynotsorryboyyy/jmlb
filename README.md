@@ -71,7 +71,7 @@ Le temps vocal ne compte que quand on est au moins 2 humains dans un salon (hors
 | `/stats config` | admins | Salon du classement hebdo, rôle « Membre actif » et nombre de membres qui le reçoivent |
 | `/stats hebdo` | admins | Poster le classement et mettre à jour le rôle tout de suite |
 
-Chaque lundi à 9 h (heure de Paris), le bot poste le classement de la semaine écoulée et donne le rôle
+Chaque lundi à minuit (heure de Paris), le bot poste le Top 10 des membres de la semaine écoulée (lundi → dimanche) et donne le rôle
 « Membre actif » aux plus actifs (1 point par message + 1 point par 5 min de vocal). Le rôle du bot doit être
 placé au-dessus de ce rôle. Les noms des compteurs se changent dans `statsCounters.names` (`{n}` = la valeur).
 

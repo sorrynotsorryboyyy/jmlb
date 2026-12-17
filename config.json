@@ -29,6 +29,7 @@
     "channelId": "",
     "hour": 0,
     "midnight": true,
+    "chartChannelId": "",
     "lastRun": ""
   },
   "activeRole": {

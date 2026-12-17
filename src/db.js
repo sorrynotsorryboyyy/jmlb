@@ -175,13 +175,13 @@ function memberFlow(since) {
   return { joins: joins.length, leaves, retention: old.length ? stayed / old.length : null, retentionBase: old.length, byDay };
 }
 
-/** Séries jour par jour sur `days` jours (pour le graphique). */
-function dailySeries(days = 30) {
-  const since = dayMinus(days - 1);
+/** Séries jour par jour sur `days` jours, se terminant `endOffset` jours avant aujourd'hui (pour le graphique). */
+function dailySeries(days = 30, endOffset = 0) {
+  const since = dayMinus(endOffset + days - 1);
   const msg = new Map(all('SELECT day, SUM(count) AS n FROM messages WHERE day >= ? GROUP BY day', since).map((r) => [r.day, r.n]));
   const voc = new Map(all('SELECT day, SUM(seconds) AS n FROM voice WHERE day >= ? GROUP BY day', since).map((r) => [r.day, r.n]));
   const out = [];
-  for (let i = days - 1; i >= 0; i--) {
+  for (let i = endOffset + days - 1; i >= endOffset; i--) {
     const day = dayMinus(i);
     out.push({ day, messages: msg.get(day) ?? 0, voiceHours: (voc.get(day) ?? 0) / 3600 });
   }

@@ -40,9 +40,11 @@ const statsCommand = new SlashCommandBuilder()
   .addSubcommand((s) => s.setName('config').setDescription('[Admin] Régler le classement hebdo et le rôle « Membre actif »')
     .addChannelOption((o) => o.setName('salon_hebdo').setDescription('Salon où poster le classement chaque lundi')
       .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
+    .addChannelOption((o) => o.setName('salon_graphique').setDescription('Salon admin où poster le rapport + graphique chaque lundi')
+      .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
     .addRoleOption((o) => o.setName('role_actif').setDescription('Rôle donné aux plus actifs de la semaine'))
     .addIntegerOption((o) => o.setName('nombre').setDescription('Nombre de membres qui reçoivent le rôle').setMinValue(1).setMaxValue(50))
-    .addBooleanOption((o) => o.setName('desactiver').setDescription('Retirer le salon hebdo et le rôle actif')))
+    .addBooleanOption((o) => o.setName('desactiver').setDescription('Retirer le salon hebdo, le salon du graphique et le rôle actif')))
   .addSubcommandGroup((g) => g.setName('compteurs').setDescription('[Admin] Salons compteurs (Membres, Boosts, En vocal)')
     .addSubcommand((s) => s.setName('installer').setDescription('Créer (ou recréer) les salons compteurs'))
     .addSubcommand((s) => s.setName('supprimer').setDescription('Supprimer les salons compteurs')));
@@ -158,10 +160,13 @@ const handlers = {
     const warns = [];
     if (i.options.getBoolean('desactiver')) {
       weekly.channelId = '';
+      weekly.chartChannelId = '';
       activeRole.roleId = '';
     }
     const channel = i.options.getChannel('salon_hebdo');
     if (channel) weekly.channelId = channel.id;
+    const chartChannel = i.options.getChannel('salon_graphique');
+    if (chartChannel) weekly.chartChannelId = chartChannel.id;
     const role = i.options.getRole('role_actif');
     if (role) {
       const me = i.guild.members.me;
@@ -175,6 +180,7 @@ const handlers = {
     ctx.saveConfig();
     const lines = [
       `**Classement hebdo** (lundi ${weekly.hour ?? 0} h) : ${weekly.channelId ? `<#${weekly.channelId}>` : 'désactivé'}`,
+      `**Rapport + graphique admin** (lundi ${weekly.hour ?? 0} h) : ${weekly.chartChannelId ? `<#${weekly.chartChannelId}>` : 'désactivé'}`,
       `**Rôle « Membre actif »** : ${activeRole.roleId ? `<@&${activeRole.roleId}> pour les ${activeRole.count} plus actifs` : 'désactivé'}`,
       ...warns,
     ];

@@ -60,10 +60,11 @@ function activityChart(series, title) {
     ctx.fillText(`${fmtNum(maxVoice * (1 - i / 4))} h`, W - PAD.right + 10, y + 4);
   }
 
-  // Dates (une sur cinq)
+  // Dates (toutes sur 7 jours, une sur cinq sur 30 jours)
   ctx.fillStyle = TEXT; ctx.textAlign = 'center';
   series.forEach((s, i) => {
-    if (i % 5 === (series.length - 1) % 5) {
+    const step = series.length <= 10 ? 1 : 5; // toutes les dates sur une semaine
+    if (i % step === (series.length - 1) % step) {
       const [, m, d] = s.day.split('-');
       ctx.fillText(`${d}/${m}`, x(i), H - PAD.bottom + 22);
     }

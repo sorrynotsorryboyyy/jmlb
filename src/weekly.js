@@ -1,7 +1,8 @@
 // Classement hebdomadaire automatique + rôle « Membre actif ».
-const { EmbedBuilder } = require('discord.js');
+const { EmbedBuilder, AttachmentBuilder } = require('discord.js');
 const db = require('./db');
-const { frDate } = require('./format');
+const { activityChart } = require('./chart');
+const { frDate, fmtDuration, rankLines } = require('./format');
 
 const MEDALS = ['🥇', '🥈', '🥉'];
 
@@ -42,6 +43,25 @@ function weeklyEmbed(manual) {
     .setFooter({ text: '1 pt par message + 1 pt par 5 min de vocal · Nouveau classement lundi prochain' });
 }
 
+/** Rapport admin : totaux, tops détaillés et graphique de la semaine. */
+function adminReport(manual) {
+  const { since, until } = lastWeek(manual);
+  const last = manual ? db.dayMinus(0) : db.dayMinus(1);
+  const t = db.totals(since, until);
+  const chart = activityChart(db.dailySeries(7, manual ? 0 : 1), 'Activité de la semaine');
+  const embed = new EmbedBuilder()
+    .setColor(0x23a55a)
+    .setTitle('📈 Rapport de la semaine')
+    .setDescription(`Du ${frDate(since)} au ${frDate(last)}\n\n`
+      + `**${t.messages.toLocaleString('fr-FR')}** messages · **${fmtDuration(t.voice)}** de vocal · **${t.activeUsers}** membres actifs`)
+    .addFields(
+      { name: '💬 Top messages', value: rankLines(db.top('messages', since, until), (n) => `${n} msg`), inline: true },
+      { name: '🔊 Top vocal', value: rankLines(db.top('vocal', since, until), fmtDuration), inline: true },
+    )
+    .setImage('attachment://activite.png');
+  return { embeds: [embed], files: [new AttachmentBuilder(chart, { name: 'activite.png' })], allowedMentions: { parse: [] } };
+}
+
 async function runWeekly(guild, ctx, manual = false) {
   const results = [];
   const channelId = ctx.config.weekly.channelId;
@@ -49,6 +69,12 @@ async function runWeekly(guild, ctx, manual = false) {
     const channel = await guild.channels.fetch(channelId);
     await channel.send({ embeds: [weeklyEmbed(manual)], allowedMentions: { parse: [] } });
     results.push(`✔ Top 10 posté dans <#${channelId}>`);
+  }
+  const chartChannelId = ctx.config.weekly.chartChannelId;
+  if (chartChannelId) {
+    const channel = await guild.channels.fetch(chartChannelId);
+    await channel.send(adminReport(manual));
+    results.push(`✔ Rapport + graphique posté dans <#${chartChannelId}>`);
   }
   const role = await updateActiveRole(guild, ctx, manual);
   if (role) results.push(`✔ ${role.role} : ${role.added} ajouté(s), ${role.removed} retiré(s), ${role.winners.length} membre(s) actif(s)`);

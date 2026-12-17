@@ -11,20 +11,25 @@ const lastWeek = (manual) => (manual
   ? { since: db.dayMinus(6), until: '9999-99-99' }
   : { since: db.dayMinus(7), until: db.dayMinus(0) });
 
-async function updateActiveRole(guild, ctx, manual) {
-  const { roleId, count } = ctx.config.activeRole;
+let membersLoaded = false;
+
+/**
+ * Rôle « Membre actif » en direct : donné dès qu'un membre atteint le seuil de points
+ * sur les 7 derniers jours (aujourd'hui compris), retiré quand il repasse en dessous.
+ */
+async function updateActiveRole(guild, ctx) {
+  const { roleId, threshold } = ctx.config.activeRole;
   const role = roleId && guild.roles.cache.get(roleId);
   if (!role) return null;
-  const { since, until } = lastWeek(manual);
-  const winners = new Set(db.topScore(since, until, count || 10).map((r) => r.user_id));
-  await guild.members.fetch();
+  const winners = new Set(db.scoresAtLeast(db.dayMinus(6), threshold || 50).map((r) => r.user_id));
+  if (!membersLoaded) { await guild.members.fetch(); membersLoaded = true; } // ensuite le cache suit les arrivées
   let added = 0, removed = 0;
   for (const m of role.members.values()) {
-    if (!winners.has(m.id)) { await m.roles.remove(role, 'Membre actif : plus dans le top de la semaine'); removed++; }
+    if (!winners.has(m.id)) { await m.roles.remove(role, 'Membre actif : sous le seuil de points'); removed++; }
   }
   for (const id of winners) {
     const m = guild.members.cache.get(id);
-    if (m && !m.roles.cache.has(role.id)) { await m.roles.add(role, 'Membre actif de la semaine'); added++; }
+    if (m && !m.user.bot && !m.roles.cache.has(role.id)) { await m.roles.add(role, 'Membre actif : seuil de points atteint'); added++; }
   }
   return { role, winners: [...winners], added, removed };
 }
@@ -76,8 +81,10 @@ async function runWeekly(guild, ctx, manual = false) {
     await channel.send(adminReport(manual));
     results.push(`✔ Rapport + graphique posté dans <#${chartChannelId}>`);
   }
-  const role = await updateActiveRole(guild, ctx, manual);
-  if (role) results.push(`✔ ${role.role} : ${role.added} ajouté(s), ${role.removed} retiré(s), ${role.winners.length} membre(s) actif(s)`);
+  if (manual) {
+    const role = await updateActiveRole(guild, ctx);
+    if (role) results.push(`✔ ${role.role} : ${role.added} ajouté(s), ${role.removed} retiré(s), ${role.winners.length} membre(s) au-dessus du seuil`);
+  }
   return results;
 }
 
@@ -100,7 +107,21 @@ function setupWeekly(client, ctx, getGuild) {
         console.error('  ✘ Classement hebdo :', err.message);
       }
     }, 60 * 1000);
+
+    // Rôle actif vérifié toutes les 10 minutes
+    const roleTick = async () => {
+      const guild = getGuild();
+      if (!guild) return;
+      try {
+        const r = await updateActiveRole(guild, ctx);
+        if (r && (r.added || r.removed)) console.log(`[${new Date().toLocaleString('fr-FR')}] Rôle actif : +${r.added} / -${r.removed}`);
+      } catch (err) {
+        console.error('  ✘ Rôle actif :', err.message);
+      }
+    };
+    roleTick();
+    setInterval(roleTick, 10 * 60 * 1000);
   });
 }
 
-module.exports = { runWeekly, setupWeekly };
+module.exports = { runWeekly, setupWeekly, updateActiveRole };

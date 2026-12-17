@@ -99,6 +99,21 @@ function topScore(since, until = UNTIL, limit = 10) {
     GROUP BY user_id ORDER BY n DESC LIMIT ?`, since, until, since, until, limit);
 }
 
+/** Membres dont le score atteint `min` points depuis `since`. */
+function scoresAtLeast(since, min) {
+  return all(`SELECT user_id, SUM(n) AS n FROM (
+      SELECT user_id, SUM(count) AS n FROM messages WHERE day >= ? GROUP BY user_id
+      UNION ALL
+      SELECT user_id, SUM(seconds) / 300 AS n FROM voice WHERE day >= ? GROUP BY user_id)
+    GROUP BY user_id HAVING SUM(n) >= ?`, since, since, min);
+}
+
+function userScore(userId, since) {
+  return get(`SELECT COALESCE((SELECT SUM(count) FROM messages WHERE user_id = ? AND day >= ?), 0)
+    + COALESCE((SELECT SUM(seconds) FROM voice WHERE user_id = ? AND day >= ?), 0) / 300 AS n`,
+  userId, since, userId, since).n;
+}
+
 function totals(since, until = UNTIL) {
   return {
     messages: get('SELECT COALESCE(SUM(count), 0) AS n FROM messages WHERE day >= ? AND day < ?', since, until).n,
@@ -191,5 +206,5 @@ function dailySeries(days = 30, endOffset = 0) {
 module.exports = {
   paris, dayMinus, PERIODS,
   addMessage, addVoice, addMemberEvent,
-  top, topScore, totals, userStats, channels, peaks, memberFlow, dailySeries,
+  top, topScore, scoresAtLeast, userScore, totals, userStats, channels, peaks, memberFlow, dailySeries,
 };

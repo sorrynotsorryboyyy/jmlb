@@ -6,7 +6,7 @@ const db = require('./db');
 const { activityChart } = require('./chart');
 const { fmtDuration, rankLines, sparkline, frDate } = require('./format');
 const { installCounters, removeCounters } = require('./counters');
-const { runWeekly } = require('./weekly');
+const { runWeekly, updateActiveRole } = require('./weekly');
 
 const COLOR = 0x5865f2;
 const DAYS_FR = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
@@ -43,7 +43,7 @@ const statsCommand = new SlashCommandBuilder()
     .addChannelOption((o) => o.setName('salon_graphique').setDescription('Salon admin où poster le rapport + graphique chaque lundi')
       .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
     .addRoleOption((o) => o.setName('role_actif').setDescription('Rôle donné aux plus actifs de la semaine'))
-    .addIntegerOption((o) => o.setName('nombre').setDescription('Nombre de membres qui reçoivent le rôle').setMinValue(1).setMaxValue(50))
+    .addIntegerOption((o) => o.setName('seuil').setDescription('Points sur 7 jours pour avoir le rôle (1 pt / message, 1 pt / 5 min de vocal)').setMinValue(1).setMaxValue(100000))
     .addBooleanOption((o) => o.setName('desactiver').setDescription('Retirer le salon hebdo, le salon du graphique et le rôle actif')))
   .addSubcommandGroup((g) => g.setName('compteurs').setDescription('[Admin] Salons compteurs (Membres, Boosts, En vocal)')
     .addSubcommand((s) => s.setName('installer').setDescription('Créer (ou recréer) les salons compteurs'))
@@ -51,7 +51,16 @@ const statsCommand = new SlashCommandBuilder()
 
 // ───────────── Fiche membre ─────────────
 
-async function memberEmbed(guild, user) {
+function activeLine(ctx, score) {
+  const { roleId, threshold } = ctx.config.activeRole;
+  if (!roleId) return `**${score} pts**`;
+  const t = threshold || 50;
+  return score >= t
+    ? `**${score} pts** — <@&${roleId}> ✅`
+    : `**${score} / ${t} pts** — encore ${t - score} pts pour <@&${roleId}>`;
+}
+
+async function memberEmbed(guild, user, ctx) {
   const s = db.userStats(user.id);
   const member = await guild.members.fetch(user.id).catch(() => null);
   const rank = (r) => (r ? `#${r.rank} / ${r.total}` : '—');
@@ -63,6 +72,7 @@ async function memberEmbed(guild, user) {
       { name: '💬 Messages', value: `**${s.messages.toLocaleString('fr-FR')}**\n7 j : ${s.messagesWeek}`, inline: true },
       { name: '🔊 Vocal', value: `**${fmtDuration(s.voice)}**\n7 j : ${fmtDuration(s.voiceWeek)}`, inline: true },
       { name: '🏆 Classement', value: `Messages : ${rank(s.rankMessages)}\nVocal : ${rank(s.rankVoice)}`, inline: true },
+      { name: '⭐ Points (7 jours)', value: activeLine(ctx, db.userScore(user.id, db.dayMinus(6))) },
       { name: '📌 Salon préféré', value: s.favText ? `<#${s.favText.channel_id}>` : '—', inline: true },
       { name: '🎧 Vocal préféré', value: s.favVoice ? `<#${s.favVoice.channel_id}>` : '—', inline: true },
       { name: '🕒 Dernière activité', value: frDate(s.lastDay), inline: true },
@@ -73,12 +83,12 @@ async function memberEmbed(guild, user) {
 // ───────────── Sous-commandes ─────────────
 
 const handlers = {
-  async moi(i) {
-    return i.reply({ embeds: [await memberEmbed(i.guild, i.user)], flags: MessageFlags.Ephemeral });
+  async moi(i, ctx) {
+    return i.reply({ embeds: [await memberEmbed(i.guild, i.user, ctx)], flags: MessageFlags.Ephemeral });
   },
 
-  async membre(i) {
-    return i.reply({ embeds: [await memberEmbed(i.guild, i.options.getUser('membre'))], flags: MessageFlags.Ephemeral });
+  async membre(i, ctx) {
+    return i.reply({ embeds: [await memberEmbed(i.guild, i.options.getUser('membre'), ctx)], flags: MessageFlags.Ephemeral });
   },
 
   async top(i) {
@@ -175,13 +185,14 @@ const handlers = {
       if (!me.permissions.has(PermissionFlagsBits.ManageRoles)) warns.push('⚠ Il me manque la permission **Gérer les rôles**.');
       activeRole.roleId = role.id;
     }
-    const count = i.options.getInteger('nombre');
-    if (count) activeRole.count = count;
+    const threshold = i.options.getInteger('seuil');
+    if (threshold) activeRole.threshold = threshold;
     ctx.saveConfig();
+    updateActiveRole(i.guild, ctx).catch((err) => console.error('  ✘ Rôle actif :', err.message)); // applique tout de suite
     const lines = [
       `**Classement hebdo** (lundi ${weekly.hour ?? 0} h) : ${weekly.channelId ? `<#${weekly.channelId}>` : 'désactivé'}`,
       `**Rapport + graphique admin** (lundi ${weekly.hour ?? 0} h) : ${weekly.chartChannelId ? `<#${weekly.chartChannelId}>` : 'désactivé'}`,
-      `**Rôle « Membre actif »** : ${activeRole.roleId ? `<@&${activeRole.roleId}> pour les ${activeRole.count} plus actifs` : 'désactivé'}`,
+      `**Rôle « Membre actif »** : ${activeRole.roleId ? `<@&${activeRole.roleId}> dès **${activeRole.threshold} pts** sur 7 jours (vérifié toutes les 10 min)` : 'désactivé'}`,
       ...warns,
     ];
     return i.reply({ content: lines.join('\n'), allowedMentions: { parse: [] }, flags: MessageFlags.Ephemeral });

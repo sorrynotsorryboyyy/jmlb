@@ -68,12 +68,15 @@ Le temps vocal ne compte que quand on est au moins 2 humains dans un salon (hors
 | `/stats arrivees periode` | admins | Arrivées, départs, solde, % restés plus de 7 jours |
 | `/stats serveur` | admins | Résumé + graphique des 30 derniers jours |
 | `/stats compteurs installer` / `supprimer` | admins | Salons compteurs Membres / Boosts / En vocal (mis à jour toutes les 10 min) |
-| `/stats config` | admins | Salon du Top 10 hebdo, salon admin du rapport + graphique, rôle « Membre actif » et nombre de membres qui le reçoivent |
+| `/stats config` | admins | Salon du Top 10 hebdo, salon admin du rapport + graphique, rôle « Membre actif » et son seuil de points |
 | `/stats hebdo` | admins | Poster le classement et mettre à jour le rôle tout de suite |
 
-Chaque lundi à minuit (heure de Paris), le bot poste le Top 10 des membres de la semaine écoulée (lundi → dimanche) et donne le rôle
-« Membre actif » aux plus actifs (1 point par message + 1 point par 5 min de vocal). Le rôle du bot doit être
-placé au-dessus de ce rôle. Les noms des compteurs se changent dans `statsCounters.names` (`{n}` = la valeur).
+Chaque lundi à minuit (heure de Paris), le bot poste le Top 10 des membres de la semaine écoulée (lundi → dimanche)
+dans le salon public, et le rapport + graphique dans le salon admin.
+
+Rôle « Membre actif » : donné en direct (vérifié toutes les 10 min) dès qu'un membre atteint le seuil de points
+(`threshold`, 50 par défaut) sur les 7 derniers jours, et retiré quand il repasse en dessous.
+1 point par message + 1 point par 5 min de vocal. Le rôle du bot doit être placé au-dessus de ce rôle. Les noms des compteurs se changent dans `statsCounters.names` (`{n}` = la valeur).
 
 ## Limites
 

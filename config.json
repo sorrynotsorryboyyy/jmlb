@@ -34,7 +34,7 @@
   },
   "activeRole": {
     "roleId": "",
-    "count": 10
+    "threshold": 50
   },
   "channelIds": [
     "1561500271111180368",

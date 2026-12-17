@@ -149,7 +149,7 @@ const handlers = {
 
   async hebdo(i, ctx) {
     await i.deferReply({ flags: MessageFlags.Ephemeral });
-    const res = await runWeekly(i.guild, ctx);
+    const res = await runWeekly(i.guild, ctx, true);
     return i.editReply(res.join('\n') || 'Rien à faire : configure d\'abord un salon ou un rôle avec `/stats config`.');
   },
 

@@ -10,6 +10,10 @@ const {
   ChannelType,
   ChannelFlags,
 } = require('discord.js');
+const { setupTracking } = require('./src/tracking');
+const { setupCounters } = require('./src/counters');
+const { setupWeekly } = require('./src/weekly');
+const { statsCommand, handleStats } = require('./src/statsCommand');
 
 // En local : config.json du projet. Sur Railway : DATA_DIR=/data (volume), copié depuis config.json au 1er lancement.
 const DEFAULT_CONFIG = path.join(__dirname, 'config.json');
@@ -48,10 +52,25 @@ const isSet = (v) => v && !v.startsWith('colle_');
 
 if (isSet(CLIENT_ID)) {
   console.log('Lien d\'invitation du bot :');
-  console.log(`  https://discord.com/oauth2/authorize?client_id=${CLIENT_ID}&scope=bot%20applications.commands&permissions=17179945984${isSet(GUILD_ID) ? `&guild_id=${GUILD_ID}&disable_guild_select=true` : ''}`);
+  console.log(`  https://discord.com/oauth2/authorize?client_id=${CLIENT_ID}&scope=bot%20applications.commands&permissions=17448414224${isSet(GUILD_ID) ? `&guild_id=${GUILD_ID}&disable_guild_select=true` : ''}`);
 }
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages] });
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.GuildVoiceStates,
+    GatewayIntentBits.GuildMembers, // privilégié : « Server Members Intent » sur le Developer Portal
+  ],
+});
+
+// ───────────── Stats ─────────────
+
+const getGuild = () => (isSet(GUILD_ID) ? client.guilds.cache.get(GUILD_ID) : client.guilds.cache.first());
+const ctx = { client, config, saveConfig, getGuild };
+setupTracking(client, isSet(GUILD_ID) ? GUILD_ID : null);
+setupCounters(client, ctx, getGuild);
+setupWeekly(client, ctx, getGuild);
 
 // ───────────── Commande /salons ─────────────
 
@@ -142,10 +161,11 @@ async function handleSalons(interaction) {
 }
 
 client.on('interactionCreate', async (interaction) => {
-  if (!interaction.isChatInputCommand() || interaction.commandName !== 'salons') return;
+  if (!interaction.isChatInputCommand() || !['salons', 'stats'].includes(interaction.commandName)) return;
   if (isSet(GUILD_ID) && interaction.guildId !== GUILD_ID) return;
   try {
-    await handleSalons(interaction);
+    if (interaction.commandName === 'stats') await handleStats(interaction, ctx);
+    else await handleSalons(interaction);
   } catch (err) {
     console.error('Erreur commande :', err);
     const msg = { content: `Erreur : ${err.message}`, flags: MessageFlags.Ephemeral };
@@ -341,6 +361,7 @@ async function pulseAll() {
 // ───────────── Démarrage ─────────────
 
 client.once('clientReady', async () => {
+  const commands = [salonsCommand.toJSON(), statsCommand.toJSON()];
   console.log(`Connecté en tant que ${client.user.tag}`);
 
   try {
@@ -348,14 +369,14 @@ client.once('clientReady', async () => {
     if (isSet(GUILD_ID) && !guild) {
       console.warn(`⚠ Le bot n'est pas (encore) sur le serveur ${GUILD_ID}. Invite-le avec le lien ci-dessus puis relance.`);
     } else if (guild) {
-      await guild.commands.set([salonsCommand.toJSON()]); // instantané sur ce serveur
-      console.log(`Serveur cible : ${guild.name} — commande /salons enregistrée.`);
+      await guild.commands.set(commands); // instantané sur ce serveur
+      console.log(`Serveur cible : ${guild.name} — commandes /salons et /stats enregistrées.`);
     } else {
-      await client.application.commands.set([salonsCommand.toJSON()]); // global (peut prendre un peu de temps)
-      console.log('Commande /salons enregistrée globalement.');
+      await client.application.commands.set(commands); // global (peut prendre un peu de temps)
+      console.log('Commandes /salons et /stats enregistrées globalement.');
     }
   } catch (err) {
-    console.error('Impossible d\'enregistrer /salons :', err.message);
+    console.error('Impossible d\'enregistrer les commandes :', err.message);
   }
 
   console.log(`${config.channelIds.length} salon(s) configuré(s), passages toutes les ${config.intervalMinutes} minute(s).`);

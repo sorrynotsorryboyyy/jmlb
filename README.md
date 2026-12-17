@@ -12,8 +12,10 @@ Les salons apparaissent alors en blanc (non lus) chez les membres, **sans aucun 
    - `GUILD_ID` : l'ID du serveur (clic droit sur l'icône du serveur → Copier l'identifiant).
      Le bot n'agira que sur les salons de ce serveur, et le lien d'invitation affiché au démarrage le présélectionne.
 3. Invite le bot sur ton serveur (remplace `TON_CLIENT_ID` par l'Application ID) :
-   `https://discord.com/oauth2/authorize?client_id=TON_CLIENT_ID&scope=bot%20applications.commands&permissions=17179945984`
-   (Voir les salons + Envoyer des messages + Gérer les messages + Lire l'historique + Gérer les fils, pour les forums)
+   `https://discord.com/oauth2/authorize?client_id=TON_CLIENT_ID&scope=bot%20applications.commands&permissions=17448414224`
+   (Voir les salons + Envoyer des messages + Gérer les messages + Lire l'historique + Gérer les fils
+   + Gérer les salons et Joindre des fichiers pour les stats + Gérer les rôles pour le rôle « Membre actif »)
+   Dans l'onglet **Bot** du Developer Portal, active aussi **Server Members Intent** (arrivées / départs).
 4. `npm install` puis `npm start`.
 5. Sur le serveur, configure les salons avec la commande `/salons` (réservée à ceux qui ont « Gérer le serveur ») :
    - `/salons ajouter salon:#general` : ajoute un salon
@@ -50,6 +52,28 @@ Un bot ne peut pas lancer la commande `/bump` d'un autre bot. Celui-ci repère d
 
 Au démarrage, il relit les 50 derniers messages du salon pour retrouver le dernier bump.
 Pour couper le rappel, mets `enabled` à `false`.
+
+## Stats (`/stats`)
+
+Le bot compte les messages (sans lire leur contenu), le temps passé en vocal et les arrivées / départs.
+Les données sont dans `stats.db` (sur le volume `/data` sur Railway) et démarrent à la mise en place du bot.
+Le temps vocal ne compte que quand on est au moins 2 humains dans un salon (hors salon AFK).
+
+| Commande | Qui | Effet |
+|---|---|---|
+| `/stats moi` | tout le monde | Sa propre fiche |
+| `/stats membre @x` | admins | Fiche d'un membre : messages, vocal, rang, salon préféré, dernière activité |
+| `/stats top type periode` | admins | Top 10 messages ou vocal (jour, 7 j, 30 j, total) |
+| `/stats salons periode` | admins | Salons les plus actifs, heures et jours de pointe |
+| `/stats arrivees periode` | admins | Arrivées, départs, solde, % restés plus de 7 jours |
+| `/stats serveur` | admins | Résumé + graphique des 30 derniers jours |
+| `/stats compteurs installer` / `supprimer` | admins | Salons compteurs Membres / Boosts / En vocal (mis à jour toutes les 10 min) |
+| `/stats config` | admins | Salon du classement hebdo, rôle « Membre actif » et nombre de membres qui le reçoivent |
+| `/stats hebdo` | admins | Poster le classement et mettre à jour le rôle tout de suite |
+
+Chaque lundi à 9 h (heure de Paris), le bot poste le classement de la semaine écoulée et donne le rôle
+« Membre actif » aux plus actifs (1 point par message + 1 point par 5 min de vocal). Le rôle du bot doit être
+placé au-dessus de ce rôle. Les noms des compteurs se changent dans `statsCounters.names` (`{n}` = la valeur).
 
 ## Limites
 

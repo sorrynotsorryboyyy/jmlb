@@ -14,6 +14,26 @@
     "message": "⏰ Le **/bump** est de nouveau disponible ! Qui s'en charge ? 🙏",
     "roleId": ""
   },
+  "statsCounters": {
+    "categoryName": "📊 SERVER STATS 📊",
+    "categoryId": "",
+    "channels": {},
+    "names": {
+      "members": "👥・Membres : {n}",
+      "boosts": "💎・Boosts : {n}",
+      "voice": "🔊・En vocal : {n}"
+    }
+  },
+  "weekly": {
+    "enabled": true,
+    "channelId": "",
+    "hour": 9,
+    "lastRun": ""
+  },
+  "activeRole": {
+    "roleId": "",
+    "count": 10
+  },
   "channelIds": [
     "1561500271111180368",
     "1568413317645729853",

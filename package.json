@@ -5,12 +5,14 @@
   "description": "Envoie puis supprime un message dans certains salons pour les faire apparaître comme non lus, sans ping.",
   "main": "index.js",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
   },
   "scripts": {
     "start": "node index.js"
   },
   "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "dejavu-fonts-ttf": "^2.37.3",
     "discord.js": "^14.16.3",
     "dotenv": "^16.4.5"
   }

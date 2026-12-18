@@ -7,6 +7,7 @@ const { activityChart } = require('./chart');
 const { fmtDuration, rankLines, sparkline, frDate } = require('./format');
 const { installCounters, removeCounters } = require('./counters');
 const { runWeekly, updateActiveRole } = require('./weekly');
+const { flushVoice } = require('./tracking');
 
 const COLOR = 0x5865f2;
 const DAYS_FR = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
@@ -215,6 +216,7 @@ const handlers = {
 };
 
 async function handleStats(interaction, ctx) {
+  flushVoice(); // compte aussi les sessions vocales en cours : stats en direct
   const group = interaction.options.getSubcommandGroup(false);
   const sub = interaction.options.getSubcommand();
   const key = group ? `${group}/${sub}` : sub;

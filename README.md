@@ -67,7 +67,7 @@ Le temps vocal ne compte que quand on est au moins 2 humains dans un salon (hors
 | `/stats salons periode` | admins | Salons les plus actifs, heures et jours de pointe |
 | `/stats arrivees periode` | admins | Arrivées, départs, solde, % restés plus de 7 jours |
 | `/stats serveur` | admins | Résumé + graphique des 30 derniers jours |
-| `/stats compteurs installer` / `supprimer` | admins | Salons compteurs Membres / Boosts / En vocal (mis à jour toutes les 10 min) |
+| `/stats compteurs installer` / `supprimer` | admins | Salons compteurs Membres / Boosts / En vocal (quasi en direct, limite Discord : 2 renommages / 10 min) |
 | `/stats config` | admins | Salon du Top 10 hebdo, salon admin du rapport + graphique, rôle « Membre actif » et son seuil de points |
 | `/stats hebdo` | admins | Poster le classement et mettre à jour le rôle tout de suite |
 
